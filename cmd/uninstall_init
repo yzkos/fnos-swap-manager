@@ -1,0 +1,6 @@
+#!/bin/bash
+
+### Called before the application is uninstalled.
+### Swap state is left untouched so the system keeps working.
+
+exit 0

@@ -1,0 +1,13 @@
+[
+  {
+    "stepTitle": "安装",
+    "items": [
+      {
+        "type": "tips",
+        "field": "wizard_tips",
+        "label": "说明",
+        "helpText": "安装完成后，打开「Swap 开关」即可设置交换空间大小并一键开启/关闭。"
+      }
+    ]
+  }
+]

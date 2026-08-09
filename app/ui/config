@@ -1,0 +1,14 @@
+{
+    ".url": {
+        "SwapManager.Application": {
+            "title": "Swap 开关",
+            "desc": "Swap 开关",
+            "icon": "images/icon_{0}.png",
+            "type": "iframe",
+            "protocol": "http",
+            "port": "80",
+            "url": "/cgi/ThirdParty/SwapManager/index.cgi/",
+            "allUsers": false
+        }
+    }
+}

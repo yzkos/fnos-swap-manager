@@ -1,0 +1,15 @@
+appname               = SwapManager
+version               = 1.0.7
+desc                  = 一键设置/关闭系统 Swap 交换空间，支持自定义大小与开机自启。系统更新前可一键关闭并删除交换文件释放空间，更新完成后一键重新开启。
+platform              = all
+source                = thirdparty
+maintainer            = yzkos
+maintainer_url        = https://github.com/yzkos/fnos-swap-manager
+distributor           = yzkos
+distributor_url       = https://github.com/yzkos/fnos-swap-manager
+os_min_ver            = 1.1.0
+display_name          = Swap 开关
+desktop_appname       = SwapManager.Application
+desktop_uidir         = ui
+changelog             = 内存状态增加手动刷新按钮；界面 Logo 改用应用图标；大小显示改为以实际启用的 swap 为准。
+desktop_applaunchname =
