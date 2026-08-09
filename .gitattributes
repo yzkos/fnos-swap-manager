@@ -1,0 +1,13 @@
+* text=auto
+/manifest text eol=lf
+/wizard/install text eol=lf
+/app/ui/config text eol=lf
+/app/ui/index.cgi text eol=lf
+/app/www/*.js text eol=lf
+/app/www/*.html text eol=lf
+/app/www/*.css text eol=lf
+/cmd/* text eol=lf
+/config/* text eol=lf
+*.png binary
+*.PNG binary
+*.fpk binary
