@@ -124,9 +124,9 @@
         if (r.ok) {
           log("✓ " + (r.message || "成功"));
           if (name.indexOf("enable") >= 0) {
-            el.actionHint.textContent = "已创建并启用。更新系统前记得回到这里「关闭并删除 Swap」。";
+            el.actionHint.textContent = "已创建并启用。如果存储空间不足的话，可以更新前关闭，更新后打开，这个不是必须的。";
           } else {
-            el.actionHint.textContent = "已关闭并释放空间。更新完成后回到这里点击「开启 / 更新 Swap」。";
+            el.actionHint.textContent = "已关闭并释放空间。更新完成后回到这里点击「开启 / 更新 Swap」即可恢复（非必须，空间不足时才需要）。";
           }
         } else {
           log("✗ " + (r.error || "操作失败"), true);
@@ -160,7 +160,7 @@
 
 el.btnDisable.addEventListener("click", function () {
     var path = el.pathInput.value.trim() || "/swapfile";
-    if (!window.confirm("确认关闭并删除 Swap？\n\n将执行：\n1. 停用 " + path + "（如正在使用）\n2. 删除该 swap 文件\n3. 移除开机自启配置\n\n系统更新前执行可释放磁盘空间。")) return;
+    if (!window.confirm("确认关闭并删除 Swap？\n\n将执行：\n1. 停用 " + path + "（如正在使用）\n2. 删除该 swap 文件\n3. 移除开机自启配置\n\n如果存储空间不足的话，可以更新前关闭，更新后打开，这个不是必须的。")) return;
     postAction("api/disable", { path: path }, "关闭并删除 Swap");
   });
 

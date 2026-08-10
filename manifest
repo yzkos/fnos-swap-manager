@@ -1,6 +1,6 @@
 appname               = SwapManager
-version               = 1.0.7
-desc                  = 一键设置/关闭系统 Swap 交换空间，支持自定义大小与开机自启。系统更新前可一键关闭并删除交换文件释放空间，更新完成后一键重新开启。
+version               = 1.0.9
+desc                  = 一键设置/关闭系统 Swap 交换空间，支持自定义大小与开机自启。如果存储空间不足的话，可以更新前关闭，更新后打开，这个不是必须的。
 platform              = all
 source                = thirdparty
 maintainer            = yzkos
@@ -11,5 +11,5 @@ os_min_ver            = 1.1.0
 display_name          = Swap 开关
 desktop_appname       = SwapManager.Application
 desktop_uidir         = ui
-changelog             = 内存状态增加手动刷新按钮；界面 Logo 改用应用图标；大小显示改为以实际启用的 swap 为准。
-desktop_applaunchname =
+changelog             = 优化页面提示：更新前关闭 Swap 调整为「空间不足时可选，非必须」；README 新增 GitHub Releases 下载入口。
+desktop_applaunchname = SwapManager.Application

@@ -1,4 +1,4 @@
-# fnos-swap-manager
+# SWAP 开关 (飞牛应用）
 
 > 飞牛 (fnOS) 应用中心第三方应用:一键管理系统 Swap 交换空间。
 
@@ -7,6 +7,10 @@
 ## 界面预览
 
 ![应用界面截图](app.png)
+
+## 下载
+
+前往 [GitHub Releases 下载最新版 `SwapManager.fpk`](https://github.com/yzkos/fnos-swap-manager/releases)
 
 ## 功能特性
 
@@ -59,8 +63,6 @@
 ```
 
 ## 构建
-
-打包需在 Linux 环境(本工程使用 WSL)执行,Windows 打包会丢失可执行权限位导致安装失败:
 
 ```bash
 cd <工程目录>
