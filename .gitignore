@@ -1,1 +1,6 @@
 SwapManager.fpk
+
+# Developer signing materials - never commit
+developer.key
+developer.crt
+developer.csr
