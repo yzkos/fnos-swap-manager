@@ -8,6 +8,7 @@
 /app/www/*.css text eol=lf
 /cmd/* text eol=lf
 /config/* text eol=lf
+/tests/*.py text eol=lf
 *.png binary
 *.PNG binary
 *.fpk binary
