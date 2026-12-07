@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<base href="/app/SwapManager/">
 <title>Swap 开关</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -58,11 +59,12 @@
           <button class="btn tiny" data-size="4096">4G</button>
           <button class="btn tiny" data-size="8192">8G</button>
         </div>
+        <p class="hint" id="sizeHint">当前可用空间读取中…</p>
       </div>
       <div class="form-row">
-        <label>Swap 文件路径</label>
-        <input type="text" id="pathInput" value="/swapfile" spellcheck="false">
-        <p class="hint">建议放在系统盘（/ 根目录），如 /swapfile。仅支持 ext4/xfs 等普通文件系统，zfs / btrfs 数据卷无法创建 swap 文件。</p>
+        <label>Swap 文件位置</label>
+        <div class="fixed-path"><code>/swapfile</code><span>（系统盘根目录，固定位置）</span></div>
+        <p class="hint">为避免误写系统目录，位置固定为根目录下的 <code>/swapfile</code>，不可自定义。仅支持 ext4/xfs 等普通文件系统，zfs / btrfs 数据卷无法创建 swap 文件。</p>
       </div>
       <div class="form-row check">
         <label class="check-label">

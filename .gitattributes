@@ -2,7 +2,7 @@
 /manifest text eol=lf
 /wizard/install text eol=lf
 /app/ui/config text eol=lf
-/app/ui/index.cgi text eol=lf
+/app/*.py text eol=lf
 /app/www/*.js text eol=lf
 /app/www/*.html text eol=lf
 /app/www/*.css text eol=lf

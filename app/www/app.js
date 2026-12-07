@@ -2,7 +2,17 @@
 (function () {
   "use strict";
 
-  var BASE = window.location.pathname.replace(/index\.cgi.*$/, "index.cgi/");
+  // Unified gateway serves the app at /app/SwapManager; API routes share that
+  // prefix. Resolve it from <base href> so it is independent of whether the
+  // iframe URL ends with a slash. BASE keeps a trailing slash so that
+  // "api/status" appends correctly.
+  var BASE = (function () {
+    var base = document.querySelector("base");
+    var href = base && base.getAttribute("href") ? base.getAttribute("href") : "/app/SwapManager/";
+    try { href = new URL(href, window.location.href).pathname; } catch (e) {}
+    if (!/\/$/.test(href)) href += "/";
+    return href;
+  })();
 
   function $(id) { return document.getElementById(id); }
 
@@ -10,12 +20,36 @@
     statePill: $("statePill"), memBar: $("memBar"), memUsed: $("memUsed"), memTotal: $("memTotal"),
     swapBar: $("swapBar"), swapUsed: $("swapUsed"), swapTotal: $("swapTotal"),
     swappiness: $("swappiness"), privState: $("privState"), diskAvail: $("diskAvail"),
-    swapList: $("swapList"), sizeInput: $("sizeInput"), pathInput: $("pathInput"),
+    swapList: $("swapList"), sizeInput: $("sizeInput"), sizeHint: $("sizeHint"),
     autoBox: $("autoBox"), btnEnable: $("btnEnable"), btnDisable: $("btnDisable"),
     btnRefresh: $("btnRefresh"), log: $("log"), actionHint: $("actionHint")
   };
 
   var busy = false;
+  var maxSizeMb = 0;
+
+  // Operation log is persisted so it survives page reload / reopening the app.
+  var LOG_KEY = "swapmanager.operationLog";
+  var LOG_MAX = 200;
+
+  function loadLog() {
+    try {
+      var saved = window.localStorage.getItem(LOG_KEY);
+      if (saved) el.log.textContent = saved;
+    } catch (e) { /* storage may be unavailable in private mode */ }
+  }
+
+  function saveLog() {
+    try {
+      var text = el.log.textContent || "";
+      if (text.length > LOG_MAX * 120) {
+        var lines = text.split("\n").slice(0, LOG_MAX);
+        text = lines.join("\n");
+        el.log.textContent = text;
+      }
+      window.localStorage.setItem(LOG_KEY, text);
+    } catch (e) { /* ignore quota / disabled storage */ }
+  }
 
   function fmtKB(v) {
     v = Number(v) || 0;
@@ -25,9 +59,13 @@
   }
 
   function log(msg, isError) {
-    var line = "[" + new Date().toLocaleTimeString() + "] " + msg;
+    var d = new Date();
+    var stamp = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) +
+      "-" + ("0" + d.getDate()).slice(-2) + " " + d.toLocaleTimeString();
+    var line = "[" + stamp + "] " + msg;
     el.log.textContent = line + "\n" + el.log.textContent;
     if (isError) el.log.classList.add("error"); else el.log.classList.remove("error");
+    saveLog();
   }
 
   function setState(state, text) {
@@ -75,13 +113,24 @@
     el.swapTotal.textContent = "共 " + fmtKB(s.total_swap_kb);
 
     el.swappiness.textContent = s.swappiness;
-    el.privState.textContent = s.root ? "root（可操作）" : "无 root 权限（操作将失败）";
+    el.privState.textContent = "package 用户（助手代理）";
     el.diskAvail.textContent = fmtKB(s.disk_avail_kb);
 
     if (!busy) {
       el.sizeInput.value = s.config.size_mb;
-      el.pathInput.value = s.config.path;
       el.autoBox.checked = !!s.config.auto_enable;
+    }
+
+    // Never offer a size the filesystem cannot hold (the server and the root
+    // helper enforce the same limit; this is just the visible feedback).
+    maxSizeMb = Math.max(0, Number(s.config.max_size_mb) || 0);
+    el.sizeInput.max = String(Math.max(64, Math.min(524288, maxSizeMb || 524288)));
+    if (maxSizeMb >= 64) {
+      el.sizeHint.textContent = "当前最多可设置 " + maxSizeMb + " MB（会为系统保留 " +
+        s.config.reserve_mb + " MB 可用空间）";
+    } else {
+      el.sizeHint.textContent = "磁盘剩余空间不足：至少需要 64 MB，并且要为系统保留 " +
+        s.config.reserve_mb + " MB，请先清理空间。";
     }
 
     var list = s.swaps || [];
@@ -150,22 +199,23 @@
       log("✗ 大小必须在 64 ~ 524288 MB 之间", true);
       return;
     }
-    var path = el.pathInput.value.trim();
-    if (!/^\/[A-Za-z0-9_.\-/]+$/.test(path) || path.indexOf("..") >= 0) {
-      log("✗ 路径不合法：需以 / 开头，仅允许字母、数字、_ . - /", true);
+    if (maxSizeMb > 0 && size > maxSizeMb) {
+      log("✗ 空间不足：本机当前最多可设置 " + maxSizeMb + " MB，请调小后再试", true);
       return;
     }
-    postAction("api/enable", { size_mb: size, path: path, auto_enable: !!el.autoBox.checked }, "开启 / 更新 Swap");
+    // Only size and the auto-enable flag are sent. The swap file location is a
+    // fixed constant on the server side and is not part of the API at all.
+    postAction("api/enable", { size_mb: size, auto_enable: !!el.autoBox.checked }, "开启 / 更新 Swap");
   });
 
-el.btnDisable.addEventListener("click", function () {
-    var path = el.pathInput.value.trim() || "/swapfile";
-    if (!window.confirm("确认关闭并删除 Swap？\n\n将执行：\n1. 停用 " + path + "（如正在使用）\n2. 删除该 swap 文件\n3. 移除开机自启配置\n\n如果存储空间不足的话，可以更新前关闭，更新后打开，这个不是必须的。")) return;
-    postAction("api/disable", { path: path }, "关闭并删除 Swap");
+  el.btnDisable.addEventListener("click", function () {
+    if (!window.confirm("确认关闭并删除 Swap？\n\n将执行：\n1. 停用 /swapfile（如正在使用）\n2. 删除 /swapfile 文件\n3. 移除开机自启配置\n\n如果存储空间不足的话，可以更新前关闭，更新后打开，这个不是必须的。")) return;
+    postAction("api/disable", {}, "关闭并删除 Swap");
   });
 
   el.btnRefresh.addEventListener("click", function () { refresh(); });
 
+  loadLog();
   setInterval(function () { if (!busy) refresh(); }, 5000);
   refresh();
 })();

@@ -1,19 +1,142 @@
 #!/bin/bash
+# SwapManager lifecycle: restricted root helper + package-user web process.
+#
+# Privilege split (as required by app-center review):
+#   * this script runs as root only because the helper needs swapon/swapoff and
+#     /etc/fstab access; it launches no long-running root process except the
+#     narrow helper below;
+#   * the helper listens on a Unix socket and accepts only a fixed path and a
+#     fixed set of commands;
+#   * the web process (static UI + status API) is dropped to the dedicated
+#     package user with runuser and never runs as root.
+set -u
 
-### SwapManager is configured through the CGI entry only;
-### no background service is required.
+APP_USER="${TRIM_USERNAME:-swapmanager}"
+APP_GROUP="${TRIM_GROUPNAME:-$APP_USER}"
+LOG_FILE="${TRIM_PKGVAR:-/tmp}/swapmanager.log"
+PID_FILE="${TRIM_PKGVAR:-/tmp}/swapmanager.pid"
+HELPER_PID_FILE="${TRIM_PKGVAR:-/tmp}/swapmanager-helper.pid"
+SOCKET_LINK="${TRIM_APPDEST:-/var/apps/SwapManager/target}/app.sock"
+SOCKET_PATH="${TRIM_PKGVAR:-/tmp}/swapmanager-web.sock"
+PRIV_SOCKET_DIR="${TRIM_PKGVAR:-/tmp}/swapmanager-private"
+PRIV_SOCKET_PATH="${PRIV_SOCKET_DIR}/helper.sock"
+WEB_SCRIPT="${TRIM_APPDEST:-/var/apps/SwapManager/target}/server.py"
+HELPER_SCRIPT="${TRIM_APPDEST:-/var/apps/SwapManager/target}/swap-helper.py"
 
-case "$1" in
-  start)
-    exit 0
-    ;;
-  stop)
-    exit 0
-    ;;
-  status)
-    exit 0
-    ;;
-  *)
-    exit 1
-    ;;
+# fnOS is Debian based and ships python3 system-wide. The scripts only use the
+# standard library, so no extra python runtime app needs to be installed.
+# If a python312 runtime happens to be present (e.g. leftover from an older
+# build), prefer it; otherwise fall back to the system python3.
+PYTHON_BIN="/var/apps/python312/target/bin/python3"
+[ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python3 || true)"
+[ -z "$PYTHON_BIN" ] && PYTHON_BIN="/usr/bin/python3"
+
+check_process() {
+  [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null
+}
+
+pid_from_file() {
+  [ -f "$1" ] || return 1
+  head -n 1 "$1" | tr -d '[:space:]'
+}
+
+status_app() {
+  local pid helper
+  pid="$(pid_from_file "$PID_FILE" 2>/dev/null || true)"
+  helper="$(pid_from_file "$HELPER_PID_FILE" 2>/dev/null || true)"
+  check_process "$pid" && check_process "$helper" \
+    && [ -S "$SOCKET_PATH" ] && [ -L "$SOCKET_LINK" ] && [ -S "$PRIV_SOCKET_PATH" ]
+}
+
+start_app() {
+  if status_app; then return 0; fi
+  mkdir -p "${TRIM_PKGVAR:-/tmp}" "${TRIM_PKGETC:-/tmp}" 2>/dev/null || true
+  # With run-as=root these dirs start root-owned; hand them to the package user
+  # so the web process can create its socket and write its config.
+  chown -R "$APP_USER:$APP_GROUP" "${TRIM_PKGVAR:-/tmp}" "${TRIM_PKGETC:-/tmp}" 2>/dev/null || true
+  # Root-only directory for the privileged helper socket.
+  mkdir -p "$PRIV_SOCKET_DIR" 2>/dev/null || true
+  chown root:root "$PRIV_SOCKET_DIR" 2>/dev/null || true
+  chmod 755 "$PRIV_SOCKET_DIR" 2>/dev/null || true
+  touch "$LOG_FILE" 2>/dev/null || true
+  rm -f "$SOCKET_LINK" "$SOCKET_PATH" "$PRIV_SOCKET_PATH" "$PID_FILE" "$HELPER_PID_FILE"
+  # The package user cannot create a socket inside the root-owned target dir,
+  # so it listens in PKGVAR (owned by the package user) and we link it here.
+  ln -s "$SOCKET_PATH" "$SOCKET_LINK"
+
+  if [ -z "$PYTHON_BIN" ] || [ ! -f "$WEB_SCRIPT" ] || [ ! -f "$HELPER_SCRIPT" ]; then
+    echo "SwapManager 缺少 Python 运行时或程序文件，无法启动" > "${TRIM_TEMP_LOGFILE:-/tmp/swapmanager-error.log}"
+    return 1
+  fi
+
+  # Start the restricted root helper first. It owns the privileged socket and
+  # performs only fixed, allowlisted swap operations.
+  echo "$(date '+%F %T') starting restricted root helper" >> "$LOG_FILE"
+  "$PYTHON_BIN" "$HELPER_SCRIPT" "$PRIV_SOCKET_PATH" >> "$LOG_FILE" 2>&1 &
+  echo "$!" > "$HELPER_PID_FILE"
+
+  local ready=0
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    [ -S "$PRIV_SOCKET_PATH" ] && { ready=1; break; }
+    sleep 0.2
+  done
+  if [ "$ready" -ne 1 ]; then
+    echo "SwapManager root 助手启动失败" > "${TRIM_TEMP_LOGFILE:-/tmp/swapmanager-error.log}"
+    stop_app
+    return 1
+  fi
+  # Only the package user (via its group) and root may reach the helper.
+  chown "root:$APP_GROUP" "$PRIV_SOCKET_PATH" 2>/dev/null || true
+  chmod 660 "$PRIV_SOCKET_PATH" 2>/dev/null || true
+
+  # Start the web process as the unprivileged package user. It talks to the
+  # helper over the socket; it never gets root and never touches fstab itself.
+  echo "$(date '+%F %T') starting web process as $APP_USER" >> "$LOG_FILE"
+  runuser -u "$APP_USER" -- env \
+    GATEWAY_PREFIX="/app/SwapManager" \
+    SOCKET_PATH="$SOCKET_PATH" \
+    PRIV_SOCKET_PATH="$PRIV_SOCKET_PATH" \
+    WWW_DIR="${TRIM_APPDEST:-/var/apps/SwapManager/target}/www" \
+    SWAP_CONFIG="${TRIM_PKGETC:-/tmp}/swap.conf" \
+    "$PYTHON_BIN" "$WEB_SCRIPT" >> "$LOG_FILE" 2>&1 &
+  echo "$!" > "$PID_FILE"
+
+  for _ in 1 2 3 4 5; do
+    [ -S "$SOCKET_PATH" ] && break
+    sleep 0.2
+  done
+  if ! status_app; then
+    echo "SwapManager 启动失败，请查看日志: $LOG_FILE" > "${TRIM_TEMP_LOGFILE:-/tmp/swapmanager-error.log}"
+    stop_app
+    return 1
+  fi
+  return 0
+}
+
+stop_one() {
+  local file="$1" pid
+  pid="$(pid_from_file "$file" 2>/dev/null || true)"
+  if ! check_process "$pid"; then rm -f "$file"; return 0; fi
+  kill -TERM "$pid" 2>/dev/null || true
+  local count=0
+  while check_process "$pid" && [ "$count" -lt 10 ]; do
+    sleep 0.5
+    count=$((count + 1))
+  done
+  if check_process "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
+  rm -f "$file"
+}
+
+stop_app() {
+  stop_one "$PID_FILE"
+  stop_one "$HELPER_PID_FILE"
+  rm -f "$SOCKET_LINK" "$SOCKET_PATH" "$PRIV_SOCKET_PATH"
+  return 0
+}
+
+case "${1:-}" in
+  start) start_app ;;
+  stop) stop_app ;;
+  status) status_app && exit 0 || exit 3 ;;
+  *) exit 1 ;;
 esac

@@ -1,4 +1,6 @@
 SwapManager.fpk
+__pycache__/
+*.pyc
 
 # Developer signing materials - never commit
 developer.key

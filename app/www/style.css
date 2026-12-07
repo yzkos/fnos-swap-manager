@@ -99,6 +99,16 @@ input[type=number], input[type=text] {
 input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
 
 .presets { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.fixed-path {
+  display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
+  padding: 9px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+  font-size: 14px;
+}
+.fixed-path code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 14px; }
+.fixed-path span { font-size: 12px; color: var(--muted); }
 .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
 .btn {
